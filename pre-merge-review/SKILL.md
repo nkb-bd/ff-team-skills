@@ -127,6 +127,7 @@ Inspect package/composer scripts, Make/Task files, test documentation, local hoo
 - A dependency audit that cannot reach its registry is `blocked`, never “no advisories”.
 - Unexpected skips are verification gaps. A suite with zero executed tests is not a pass.
 - For interactive UI or accessibility changes, exercise the compiled UI in a browser when available. If required interaction cannot be run, verdict is `INCOMPLETE VERIFICATION` unless other evidence proves the behaviour.
+- When the diff changes a committed public bundle or its stylesheet, bring up a site that serves the branch (the repo's lab or a throwaway site) during this step, not after the verdict. Walk the changed flow to its end and read the stored result. A static page with the compiled CSS is a probe, not the run. Corpus: fluentform-dev#1798.
 - Do not install dependencies or regenerate/commit artifacts without authorization. If source and committed bundles must stay in sync, compare them or report the missing build verification.
 
 ### 0g. Announce the plan
@@ -308,6 +309,8 @@ in `references/detector-performance-and-data-integrity.md`.
 Build an input carrying the same key in an unrelated branch and run it.
 
 For text transformations, round-trip a documented valid literal through the changed save, render or export path. Compare its value at the consumer. Check the field contract for intentionally reserved syntax before reporting content loss.
+
+One valid literal is not enough. Add one off-format literal for each family the transformation handles, and run both. For entity decoding the set is: an HTML 4 name (`&euro;`), an HTML5-only name (`&apos;`, `&dollar;`), a numeric entity (`&#8377;`) and a double-encoded one (`&amp;lt;`). A probe built only from the common form passes while the awkward form stays broken.
 
 **A general Semgrep rule for this shape was tried and rejected — don't re-attempt it without new evidence.** A rule matching "ternary assigns a literal sentinel to `$VAR` on one branch, then a later `if` compares `$VAR` against that same literal" fires correctly on the fluentform-dev#1644 shape, but it is indistinguishable from the ordinary "default value, then check if still default" idiom (`$label = isset(...) ? sanitize(...) : ''; if ('' !== $label) {...}`) — a 3-file sweep of this repo's `app/` turned up 3 matches, all benign defaults, 0 true positives. Tightening the rule to require a cleanup/purge call (`delete_transient`, `unset`, etc.) inside the guard body removes those false positives but then fails to fire on the actual historical bug, because the vulnerable commit's guard body held no such call — it just silently dropped the value. The two variants are mutually exclusive: loose enough to catch the real bug ⇒ too noisy to ship; tight enough to be quiet ⇒ blind to the real bug. This is a human-judgment call (does the guard's *purpose* need to survive every population, not just this one), not a syntactic one — stays a review-pass item.
 
@@ -599,6 +602,7 @@ warrants its own PR.
   breaks a caller is worse than "this needs a fix, here is the mechanism".
 - A fix that changes a public contract is itself a `tier_escalating` signal — flag it rather than burying
   it in `recommended_fix` prose.
+- **Run a fix recipe before you write it down.** When `recommended_fix` names a specific call, flag or expression, execute that exact text against the finding's input plus the off-format set from Pass A3. A recipe that was only read is a guess, and the author will copy it. If it cannot be run, write the mechanism to fix and say the recipe is untested. Corpus: fluentform-dev#1798, where two workers recommended `html_entity_decode($v, ENT_QUOTES, 'UTF-8')` for an entity finding; it was pasted into the fix and left HTML5-only names encoded.
 - Still review-only. Recommending a fix is never authorization to write it.
 
 ---
@@ -682,6 +686,7 @@ Load `references/severity-and-resolution.md` before calibrating findings or veri
 7. **Never clear by absence.** Reopen and verify the original mechanism.
 7b. **Never refute by absence.** A finding is `refuted` only with a named guard/precondition at `file:line`. "Unlikely", "the caller validates", "tests would catch it" leave the finding `confirmed`.
 7c. **Never drop a refuted finding.** It moves to the Refuted-findings section with its killing mechanism, and a row goes to the corpus.
+7e. **Re-review fix commits before the PR is marked ready.** Commits written after a review are new, unreviewed code, including the ones that apply this review's own recommendations. Run this skill again on the fix delta (light is the minimum; Full when the fix touches a surface that forces Full). Until that run exists, the saved verdict stays as it was, the closing message says "fix commits not re-reviewed, do not mark ready", and you do not mark the PR ready or tell the user it is ready. Offering the re-run is not running it. Corpus: fluentform-dev#1798, where five fix commits were tested but not re-reviewed, the PR was marked ready, and an external bot found the defect in the fix.
 8. **Never report a blocked/missing/skipped gate as passing.** Put it in verification results and coverage gaps.
 9. **Never issue `READY` without resolved base/worktree scope, intent traceability, and risk-required repository-native verification.**
 
@@ -703,7 +708,7 @@ Load `references/severity-and-resolution.md` before calibrating findings or veri
 /plugin-audit              ← optional: deep security on flagged paths
 /php-cs-fixer-style        ← formatting
                            ← fix Blocking + High
-/pre-merge-review          ← re-run: confirm fixes, archive prior report
+/pre-merge-review          ← re-run: confirm fixes, archive prior report (required before "ready", rule 7e)
 /pr-descriptor             ← write PR description
 ```
 

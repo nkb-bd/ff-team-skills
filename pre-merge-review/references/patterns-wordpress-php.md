@@ -170,6 +170,13 @@ PHPStan is blind to the last two (it types both `mixed`). The gated detector `de
 - Text domain matches plugin slug
 - `_e()` output escaped: use `echo esc_html( __( 'text', 'domain' ) )` not `_e('text', 'domain')` in HTML context
 
+## Entity decoding
+
+- `html_entity_decode()` without `ENT_HTML5` uses the HTML 4.01 table. HTML5-only names (`&apos;`, `&dollar;`, `&percnt;`, `&lpar;`) stay encoded. When the output is shown as text, use `ENT_QUOTES | ENT_HTML5`.
+- Find them with `grep -n "html_entity_decode" <changed files>` and flag each call that has no `ENT_HTML5`. Check the unchanged calls in the same file too; they share the defect.
+- Decode only for a text sink. A value that goes into HTML must be escaped after decoding.
+- Test with an HTML 4 name, an HTML5-only name, a numeric entity and a double-encoded entity.
+
 ## General PHP Hygiene
 
 - No HEREDOC/NOWDOC syntax (prevents automated scanning — plugin review team flags this)
